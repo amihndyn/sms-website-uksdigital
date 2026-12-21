@@ -1,0 +1,734 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Helper Functions
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'amihndyn@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : 'none';
+    }
+
+    function isActiveUser() {
+      return isBootstrapAdmin() || (hasUserDoc() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'aktif');
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (isVerified() && isActiveUser() && userRole() == 'admin');
+    }
+
+    function isPetugas() {
+      return isVerified() && isActiveUser() && userRole() == 'petugas_uks';
+    }
+
+    function isStaff() {
+      return isAdmin() || isPetugas();
+    }
+
+    function isGuru() {
+      return isVerified() && isActiveUser() && userRole() == 'guru';
+    }
+
+    function isPrincipal() {
+      return isVerified() && isActiveUser() && userRole() == 'kepala_sekolah';
+    }
+
+    function isParent() {
+      return isVerified() && isActiveUser() && userRole() == 'orang_tua';
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isOptStringList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'status',
+          'nipOrId', 'phone', 'assignedClasses', 'linkedStudentIds',
+          'inviteId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isOptString(data, 'inviteId', 128) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'petugas_uks', 'guru', 'kepala_sekolah', 'orang_tua'] &&
+        data.status in ['aktif', 'nonaktif'] &&
+        isOptString(data, 'nipOrId', 60) &&
+        isOptString(data, 'phone', 40) &&
+        isOptStringList(data, 'assignedClasses', 10) &&
+        isOptStringList(data, 'linkedStudentIds', 10);
+    }
+
+    function isValidClass(data) {
+      return data.keys().hasAll(['name', 'grade', 'academicYear', 'homeroomTeacherName']) &&
+        data.keys().hasOnly(['name', 'grade', 'academicYear', 'homeroomTeacherName', 'homeroomTeacherEmail', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.grade is number && data.grade >= 1 && data.grade <= 6 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.homeroomTeacherName is string && data.homeroomTeacherName.size() >= 1 && data.homeroomTeacherName.size() <= 120 &&
+        isOptString(data, 'homeroomTeacherEmail', 200);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['nis', 'fullName', 'gender', 'classId', 'className', 'academicYear', 'parentName', 'parentPhone']) &&
+        data.keys().hasOnly([
+          'nis', 'fullName', 'gender', 'birthPlace', 'birthDate',
+          'classId', 'className', 'academicYear', 'homeroomTeacherName',
+          'parentName', 'parentPhone', 'parentUid', 'emergencyContact',
+          'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.gender in ['L', 'P'] &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 120 &&
+        data.parentPhone is string && data.parentPhone.size() >= 1 && data.parentPhone.size() <= 40 &&
+        isOptString(data, 'birthPlace', 80) &&
+        isOptString(data, 'birthDate', 20) &&
+        isOptString(data, 'homeroomTeacherName', 120) &&
+        isOptString(data, 'parentUid', 128) &&
+        isOptString(data, 'emergencyContact', 120) &&
+        isOptString(data, 'address', 300);
+    }
+
+    function isValidHealthProfile(data) {
+      return data.keys().hasAll(['studentId']) &&
+        data.keys().hasOnly([
+          'studentId', 'allergies', 'knownConditions', 'currentMedications',
+          'emergencyNotes', 'assistanceNeeds', 'parentalConsentSigned',
+          'updatedByName', 'updatedAt', 'createdAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        isOptString(data, 'allergies', 500) &&
+        isOptString(data, 'knownConditions', 500) &&
+        isOptString(data, 'currentMedications', 500) &&
+        isOptString(data, 'emergencyNotes', 500) &&
+        isOptString(data, 'assistanceNeeds', 500) &&
+        isOptBool(data, 'parentalConsentSigned') &&
+        isOptString(data, 'updatedByName', 120);
+    }
+
+    function isValidVisit(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'className', 'visitDate', 'checkInTime', 'complaintCategory', 'status', 'staffUid', 'staffName']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'nis', 'classId', 'className',
+          'homeroomTeacherName', 'visitDate', 'checkInTime', 'checkOutTime',
+          'escortingTeacher', 'complaintCategory', 'complaintDetail',
+          'complaintStartedAt', 'additionalNotes', 'temperature', 'pulseRate',
+          'bloodPressure', 'generalCondition', 'consciousness', 'observationNotes',
+          'actions', 'actionNotes', 'status', 'isEmergency', 'isFinalized',
+          'staffUid', 'staffName', 'parentUid', 'correctionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.visitDate is string && data.visitDate.size() >= 8 && data.visitDate.size() <= 20 &&
+        data.checkInTime is string && data.checkInTime.size() >= 4 && data.checkInTime.size() <= 10 &&
+        data.complaintCategory is string && data.complaintCategory.size() >= 1 && data.complaintCategory.size() <= 100 &&
+        data.status in ['Menunggu Penanganan', 'Sedang Ditangani', 'Dalam Pemantauan', 'Menghubungi Orang Tua', 'Dirujuk', 'Selesai'] &&
+        isValidId(data.staffUid) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+        isOptString(data, 'nis', 40) &&
+        isOptString(data, 'classId', 128) &&
+        isOptString(data, 'homeroomTeacherName', 120) &&
+        isOptString(data, 'checkOutTime', 10) &&
+        isOptString(data, 'escortingTeacher', 120) &&
+        isOptString(data, 'complaintDetail', 1000) &&
+        isOptString(data, 'complaintStartedAt', 80) &&
+        isOptString(data, 'additionalNotes', 1000) &&
+        isOptString(data, 'temperature', 20) &&
+        isOptString(data, 'pulseRate', 20) &&
+        isOptString(data, 'bloodPressure', 20) &&
+        isOptString(data, 'generalCondition', 200) &&
+        isOptString(data, 'consciousness', 80) &&
+        isOptString(data, 'observationNotes', 1000) &&
+        isOptStringList(data, 'actions', 10) &&
+        isOptString(data, 'actionNotes', 1000) &&
+        isOptBool(data, 'isEmergency') &&
+        isOptBool(data, 'isFinalized') &&
+        isOptString(data, 'parentUid', 128) &&
+        isOptString(data, 'correctionNote', 500);
+    }
+
+    function isValidTeacherReport(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'className', 'teacherUid', 'teacherName', 'complaintSummary', 'urgency', 'status']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'className', 'teacherUid', 'teacherName',
+          'complaintSummary', 'urgency', 'notes', 'status', 'followUpSummary',
+          'linkedVisitId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+        data.complaintSummary is string && data.complaintSummary.size() >= 1 && data.complaintSummary.size() <= 300 &&
+        data.urgency in ['Biasa', 'Perlu Segera', 'Darurat'] &&
+        data.status in ['Menunggu Verifikasi', 'Sedang Ditangani', 'Selesai'] &&
+        isOptString(data, 'notes', 600) &&
+        isOptString(data, 'followUpSummary', 500) &&
+        isOptString(data, 'linkedVisitId', 128);
+    }
+
+    function isValidMeasurement(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'className', 'measuredDate', 'weightKg', 'heightCm', 'examinerName', 'createdByUid']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'className', 'gender', 'measuredDate',
+          'ageMonths', 'weightKg', 'heightCm', 'examinerName', 'notes',
+          'createdByUid', 'parentUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.measuredDate is string && data.measuredDate.size() >= 8 && data.measuredDate.size() <= 20 &&
+        data.weightKg is number && data.weightKg > 0 && data.weightKg <= 150 &&
+        data.heightCm is number && data.heightCm > 30 && data.heightCm <= 220 &&
+        data.examinerName is string && data.examinerName.size() >= 1 && data.examinerName.size() <= 120 &&
+        isValidId(data.createdByUid) &&
+        isOptNumber(data, 'ageMonths', 1, 240) &&
+        isOptString(data, 'gender', 4) &&
+        isOptString(data, 'notes', 600) &&
+        isOptString(data, 'parentUid', 128);
+    }
+
+    function isValidScreening(data) {
+      return data.keys().hasAll(['activityName', 'category', 'screeningDate', 'studentId', 'studentName', 'examinerName', 'observationResult', 'createdByUid']) &&
+        data.keys().hasOnly([
+          'activityName', 'category', 'screeningDate', 'studentId', 'studentName',
+          'className', 'examinerName', 'observationResult', 'notes',
+          'followUpRecommendation', 'createdByUid', 'parentUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.activityName is string && data.activityName.size() >= 1 && data.activityName.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.screeningDate is string && data.screeningDate.size() >= 8 && data.screeningDate.size() <= 20 &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.examinerName is string && data.examinerName.size() >= 1 && data.examinerName.size() <= 120 &&
+        data.observationResult is string && data.observationResult.size() >= 1 && data.observationResult.size() <= 400 &&
+        isValidId(data.createdByUid) &&
+        isOptString(data, 'className', 40) &&
+        isOptString(data, 'notes', 600) &&
+        isOptString(data, 'followUpRecommendation', 400) &&
+        isOptString(data, 'parentUid', 128);
+    }
+
+    function isValidFirstAid(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'incidentDate', 'incidentTime', 'incidentType', 'conditionFound', 'actionsTaken', 'staffUid', 'staffName']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'className', 'incidentDate', 'incidentTime',
+          'incidentType', 'isEmergency', 'emergencySigns', 'conditionFound',
+          'actionsTaken', 'staffUid', 'staffName', 'progressNotes',
+          'outcome', 'followUpNotes', 'parentUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.incidentDate is string && data.incidentDate.size() >= 8 && data.incidentDate.size() <= 20 &&
+        data.incidentTime is string && data.incidentTime.size() >= 4 && data.incidentTime.size() <= 10 &&
+        data.incidentType is string && data.incidentType.size() >= 1 && data.incidentType.size() <= 80 &&
+        data.conditionFound is string && data.conditionFound.size() >= 1 && data.conditionFound.size() <= 600 &&
+        data.actionsTaken is string && data.actionsTaken.size() >= 1 && data.actionsTaken.size() <= 800 &&
+        isValidId(data.staffUid) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+        isOptString(data, 'className', 40) &&
+        isOptBool(data, 'isEmergency') &&
+        isOptStringList(data, 'emergencySigns', 10) &&
+        isOptString(data, 'progressNotes', 600) &&
+        isOptString(data, 'outcome', 200) &&
+        isOptString(data, 'followUpNotes', 600) &&
+        isOptString(data, 'parentUid', 128);
+    }
+
+    function isValidInventory(data) {
+      return data.keys().hasAll(['name', 'category', 'itemType', 'stock', 'minStock', 'unit', 'archived']) &&
+        data.keys().hasOnly([
+          'name', 'category', 'itemType', 'dosageForm', 'stock', 'minStock',
+          'unit', 'expiryDate', 'receivedDate', 'source', 'storageLocation',
+          'notes', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.itemType in ['Obat', 'Perlengkapan P3K'] &&
+        data.stock is number && data.stock >= 0 && data.stock <= 1000000 &&
+        data.minStock is number && data.minStock >= 0 && data.minStock <= 100000 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        data.archived is bool &&
+        isOptString(data, 'dosageForm', 80) &&
+        isOptString(data, 'expiryDate', 20) &&
+        isOptString(data, 'receivedDate', 20) &&
+        isOptString(data, 'source', 120) &&
+        isOptString(data, 'storageLocation', 120) &&
+        isOptString(data, 'notes', 500);
+    }
+
+    function isValidInventoryTx(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'type', 'quantity', 'previousStock', 'newStock', 'reason', 'performedByUid', 'performedByName']) &&
+        data.keys().hasOnly([
+          'itemId', 'itemName', 'type', 'quantity', 'previousStock', 'newStock',
+          'reason', 'performedByUid', 'performedByName', 'createdAt'
+        ]) &&
+        isValidId(data.itemId) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        data.type in ['masuk', 'keluar', 'penyesuaian'] &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000 &&
+        data.previousStock is number && data.previousStock >= 0 &&
+        data.newStock is number && data.newStock >= 0 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        isValidId(data.performedByUid) &&
+        data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 120;
+    }
+
+    function isValidMedAdmin(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'itemId', 'itemName', 'givenAt', 'approvedRule', 'basis', 'staffUid', 'staffName', 'parentConsentStatus']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'className', 'itemId', 'itemName',
+          'givenAt', 'approvedRule', 'basis', 'staffUid', 'staffName',
+          'parentConsentStatus', 'followUpNotes', 'parentUid', 'createdAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        isValidId(data.itemId) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        data.givenAt is string && data.givenAt.size() >= 4 && data.givenAt.size() <= 40 &&
+        data.approvedRule is string && data.approvedRule.size() >= 1 && data.approvedRule.size() <= 200 &&
+        data.basis is string && data.basis.size() >= 1 && data.basis.size() <= 200 &&
+        isValidId(data.staffUid) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+        data.parentConsentStatus in ['Disetujui', 'Tidak Diperlukan', 'Menunggu'] &&
+        isOptString(data, 'className', 40) &&
+        isOptString(data, 'followUpNotes', 500) &&
+        isOptString(data, 'parentUid', 128);
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'referralDate', 'reason', 'observedCondition', 'destinationFacility', 'staffUid', 'staffName', 'status']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'className', 'referralDate', 'reason',
+          'observedCondition', 'parentContactedName', 'destinationFacility',
+          'staffUid', 'staffName', 'status', 'notes', 'parentUid',
+          'historyNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.referralDate is string && data.referralDate.size() >= 8 && data.referralDate.size() <= 40 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500 &&
+        data.observedCondition is string && data.observedCondition.size() >= 1 && data.observedCondition.size() <= 500 &&
+        data.destinationFacility is string && data.destinationFacility.size() >= 1 && data.destinationFacility.size() <= 160 &&
+        isValidId(data.staffUid) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+        data.status in ['Belum Dihubungi', 'Orang Tua Dihubungi', 'Menunggu Penjemputan', 'Dirujuk', 'Sudah Ditindaklanjuti', 'Selesai'] &&
+        isOptString(data, 'className', 40) &&
+        isOptString(data, 'parentContactedName', 120) &&
+        isOptString(data, 'notes', 600) &&
+        isOptString(data, 'parentUid', 128) &&
+        isOptString(data, 'historyNotes', 1000);
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['title', 'category', 'activityDate', 'location', 'personInCharge', 'status']) &&
+        data.keys().hasOnly([
+          'title', 'category', 'activityDate', 'location', 'personInCharge',
+          'participantCount', 'description', 'outcome', 'evaluationNotes',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.activityDate is string && data.activityDate.size() >= 8 && data.activityDate.size() <= 20 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+        data.personInCharge is string && data.personInCharge.size() >= 1 && data.personInCharge.size() <= 120 &&
+        data.status in ['Direncanakan', 'Berlangsung', 'Selesai'] &&
+        isOptNumber(data, 'participantCount', 0, 5000) &&
+        isOptString(data, 'description', 1000) &&
+        isOptString(data, 'outcome', 800) &&
+        isOptString(data, 'evaluationNotes', 800);
+    }
+
+    function isValidConsent(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'parentUid', 'consentType', 'approved']) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'parentUid', 'parentName',
+          'consentType', 'approved', 'emergencyContact', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        isValidId(data.parentUid) &&
+        data.consentType is string && data.consentType.size() >= 1 && data.consentType.size() <= 120 &&
+        data.approved is bool &&
+        isOptString(data, 'parentName', 120) &&
+        isOptString(data, 'emergencyContact', 120) &&
+        isOptString(data, 'notes', 400);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientRole', 'title', 'message', 'type', 'read', 'createdByUid']) &&
+        data.keys().hasOnly([
+          'recipientRole', 'recipientUid', 'studentId', 'studentName',
+          'title', 'message', 'type', 'read', 'createdByUid', 'createdAt'
+        ]) &&
+        data.recipientRole in ['all_staff', 'orang_tua', 'guru', 'kepala_sekolah', 'admin'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.type in ['kunjungan', 'pemantauan', 'penjemputan', 'rujukan', 'stok', 'darurat', 'info'] &&
+        data.read is bool &&
+        isValidId(data.createdByUid) &&
+        isOptString(data, 'recipientUid', 128) &&
+        isOptString(data, 'studentId', 128) &&
+        isOptString(data, 'studentName', 120);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'entityType', 'summary']) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'actorRole', 'action', 'entityType',
+          'entityId', 'summary', 'createdAt'
+        ]) &&
+        isValidId(data.actorUid) &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+        data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 80 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        isOptString(data, 'entityId', 128);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['schoolName', 'academicYear', 'operatingHours']) &&
+        data.keys().hasOnly([
+          'schoolName', 'address', 'phone', 'principalName', 'uksCoordinatorName',
+          'academicYear', 'operatingHours', 'defaultMinStock',
+          'emergencyContacts', 'complaintCategories', 'actionTypes',
+          'activityCategories', 'screeningCategories', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 160 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.operatingHours is string && data.operatingHours.size() >= 1 && data.operatingHours.size() <= 120 &&
+        isOptString(data, 'address', 300) &&
+        isOptString(data, 'phone', 40) &&
+        isOptString(data, 'principalName', 120) &&
+        isOptString(data, 'uksCoordinatorName', 120) &&
+        isOptNumber(data, 'defaultMinStock', 0, 10000) &&
+        isOptStringList(data, 'emergencyContacts', 10) &&
+        isOptStringList(data, 'complaintCategories', 25) &&
+        isOptStringList(data, 'actionTypes', 25) &&
+        isOptStringList(data, 'activityCategories', 25) &&
+        isOptStringList(data, 'screeningCategories', 25) &&
+        isOptString(data, 'updatedBy', 120);
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'status']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'petugas_uks', 'guru', 'kepala_sekolah', 'orang_tua'] &&
+        data.status in ['aktif', 'nonaktif'] &&
+        isOptString(data, 'notes', 200);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin() || isPrincipal());
+      allow list: if isAdmin() || isPrincipal();
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().uid == userId && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().role == 'orang_tua' && incoming().status == 'aktif') ||
+          (isBootstrapAdmin() && request.auth.uid == userId && incoming().role == 'admin') ||
+          (request.auth.uid == userId &&
+            'inviteId' in incoming() &&
+            isValidId(incoming().inviteId) &&
+            exists(/databases/$(database)/documents/role_invites/$(incoming().inviteId)) &&
+            get(/databases/$(database)/documents/role_invites/$(incoming().inviteId)).data.email == request.auth.token.email &&
+            get(/databases/$(database)/documents/role_invites/$(incoming().inviteId)).data.status == 'aktif' &&
+            get(/databases/$(database)/documents/role_invites/$(incoming().inviteId)).data.role == incoming().role &&
+            incoming().status == 'aktif')
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming()) && (
+        isAdmin() ||
+        (request.auth.uid == userId &&
+          incoming().role == existing().role &&
+          incoming().status == existing().status &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /role_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (isAdmin() || (isVerified() && resource.data.email == request.auth.token.email));
+      allow list: if isAdmin() || (isVerified() && resource.data.email == request.auth.token.email);
+      allow create: if isValidId(inviteId) && isAdmin() && isValidRoleInvite(incoming());
+      allow update: if isValidId(inviteId) && isAdmin() && isValidRoleInvite(incoming());
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && (isStaff() || isGuru() || isPrincipal());
+      allow list: if isStaff() || isGuru() || isPrincipal();
+      allow create: if isValidId(classId) && isAdmin() && isValidClass(incoming());
+      allow update: if isValidId(classId) && isAdmin() && isValidClass(incoming());
+      allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isStaff() || isGuru() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isGuru() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(studentId) && isAdmin() && isValidStudent(incoming());
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin() ||
+        (isParent() && resource.data.parentUid == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['emergencyContact', 'parentPhone', 'updatedAt']))
+      );
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    // PII & sensitive medical profile strictly restricted
+    match /student_health_profiles/{studentId} {
+      allow get: if isValidId(studentId) && (isStaff() ||
+        (isParent() && exists(/databases/$(database)/documents/students/$(studentId)) &&
+          get(/databases/$(database)/documents/students/$(studentId)).data.parentUid == request.auth.uid));
+      allow list: if isStaff();
+      allow create: if isValidId(studentId) && isStaff() && isValidHealthProfile(incoming()) && incoming().studentId == studentId;
+      allow update: if isValidId(studentId) && isStaff() && isValidHealthProfile(incoming()) && incoming().studentId == existing().studentId;
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    match /uks_visits/{visitId} {
+      allow get: if isValidId(visitId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(visitId) && isStaff() && isValidVisit(incoming()) &&
+        incoming().staffUid == request.auth.uid;
+      allow update: if isValidId(visitId) && isValidVisit(incoming()) && (
+        isAdmin() ||
+        (isPetugas() && existing().isFinalized != true && incoming().staffUid == existing().staffUid && incoming().studentId == existing().studentId) ||
+        (isPetugas() && existing().isFinalized == true && incoming().diff(existing()).affectedKeys().hasOnly(['correctionNote', 'updatedAt']))
+      );
+      allow delete: if isValidId(visitId) && isAdmin();
+    }
+
+    match /teacher_reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isStaff() || isPrincipal() ||
+        (isGuru() && resource.data.teacherUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isGuru() && resource.data.teacherUid == request.auth.uid);
+      allow create: if isValidId(reportId) && (isGuru() || isStaff()) &&
+        isValidTeacherReport(incoming()) && incoming().teacherUid == request.auth.uid;
+      allow update: if isValidId(reportId) && isValidTeacherReport(incoming()) && (
+        isAdmin() ||
+        (isPetugas() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'followUpSummary', 'linkedVisitId', 'updatedAt']))
+      );
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /health_measurements/{measurementId} {
+      allow get: if isValidId(measurementId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(measurementId) && isStaff() && isValidMeasurement(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(measurementId) && isAdmin() && isValidMeasurement(incoming());
+      allow delete: if isValidId(measurementId) && isAdmin();
+    }
+
+    match /health_screenings/{screeningId} {
+      allow get: if isValidId(screeningId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(screeningId) && isStaff() && isValidScreening(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(screeningId) && isAdmin() && isValidScreening(incoming());
+      allow delete: if isValidId(screeningId) && isAdmin();
+    }
+
+    match /first_aid_records/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaff() && isValidFirstAid(incoming()) &&
+        incoming().staffUid == request.auth.uid;
+      allow update: if isValidId(recordId) && isStaff() && isValidFirstAid(incoming()) &&
+        incoming().staffUid == existing().staffUid;
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /medication_inventory/{itemId} {
+      allow get: if isValidId(itemId) && (isStaff() || isPrincipal());
+      allow list: if isStaff() || isPrincipal();
+      allow create: if isValidId(itemId) && isStaff() && isValidInventory(incoming());
+      allow update: if isValidId(itemId) && isStaff() && isValidInventory(incoming());
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /inventory_transactions/{txId} {
+      allow get: if isValidId(txId) && (isStaff() || isPrincipal());
+      allow list: if isStaff() || isPrincipal();
+      allow create: if isValidId(txId) && isStaff() && isValidInventoryTx(incoming()) &&
+        incoming().performedByUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /medication_administrations/{adminId} {
+      allow get: if isValidId(adminId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(adminId) && isStaff() && isValidMedAdmin(incoming()) &&
+        incoming().staffUid == request.auth.uid;
+      allow update: if isValidId(adminId) && isAdmin() && isValidMedAdmin(incoming());
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && (
+        isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(referralId) && isStaff() && isValidReferral(incoming()) &&
+        incoming().staffUid == request.auth.uid;
+      allow update: if isValidId(referralId) && isValidReferral(incoming()) && (
+        isAdmin() ||
+        (isPetugas() && existing().status != 'Selesai' && incoming().staffUid == existing().staffUid)
+      );
+      allow delete: if isValidId(referralId) && isAdmin();
+    }
+
+    match /uks_activities/{activityId} {
+      allow get: if isValidId(activityId) && (isStaff() || isPrincipal() || isGuru());
+      allow list: if isStaff() || isPrincipal() || isGuru();
+      allow create: if isValidId(activityId) && isStaff() && isValidActivity(incoming());
+      allow update: if isValidId(activityId) && isStaff() && isValidActivity(incoming());
+      allow delete: if isValidId(activityId) && isAdmin();
+    }
+
+    match /parental_consents/{consentId} {
+      allow get: if isValidId(consentId) && (isStaff() || (isParent() && resource.data.parentUid == request.auth.uid));
+      allow list: if isStaff() || (isParent() && resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(consentId) && (isStaff() || (isParent() && incoming().parentUid == request.auth.uid)) &&
+        isValidConsent(incoming());
+      allow update: if isValidId(consentId) && isValidConsent(incoming()) && (
+        isAdmin() ||
+        (isParent() && existing().parentUid == request.auth.uid && incoming().parentUid == existing().parentUid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'emergencyContact', 'notes', 'updatedAt']))
+      );
+      allow delete: if isValidId(consentId) && isAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isStaff() || isPrincipal() ||
+        (isGuru() && resource.data.recipientRole == 'guru') ||
+        (isParent() && resource.data.recipientUid == request.auth.uid)
+      );
+      allow list: if isStaff() || isPrincipal() ||
+        (isGuru() && resource.data.recipientRole == 'guru') ||
+        (isParent() && resource.data.recipientUid == request.auth.uid);
+      allow create: if isValidId(notifId) && (isStaff() || isGuru()) && isValidNotification(incoming()) &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(notifId) && isValidNotification(incoming()) && (
+        isAdmin() ||
+        ((isStaff() || isPrincipal() || isGuru() || resource.data.recipientUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+      );
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
+      allow update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
+      allow delete: if false;
+    }
+  }
+}

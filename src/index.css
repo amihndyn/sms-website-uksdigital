@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Montserrat", sans-serif;
+  --font-sans: "Poppins", sans-serif;
+  --color-navy: #243B64;
+  --color-navy-dark: #1B2D4E;
+  --color-navy-soft: #EDF1F7;
+  --color-cream: #F5F0E6;
+  --color-cream-dark: #EAE2D3;
+  --color-gold: #C6A66B;
+  --color-gold-dark: #9E7E42;
+  --color-gold-soft: #FAF5EB;
+  --color-charcoal: #30343B;
+  --color-muted: #646A74;
+  --color-surface-alt: #F2F3F5;
+  --color-border: #E2E4E8;
+  --color-crimson: #B42318;
+  --color-crimson-soft: #FDF0EE;
+  --color-amber-uks: #A16207;
+  --color-amber-soft: #FEF6E6;
+  --color-slate-blue: #3D5A80;
+  --color-slate-soft: #EEF3F8;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #F5F0E6;
+    color: #30343B;
+    font-family: "Poppins", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Montserrat", sans-serif;
+    letter-spacing: -0.015em;
+    color: #243B64;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-family: "Poppins", sans-serif;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #243B64;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars without green */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #F2F3F5;
+}
+::-webkit-scrollbar-thumb {
+  background: #C5CBD4;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9BA5B4;
+}
+
+/* Subtle scrollbar inside navy sidebar */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(198, 166, 107, 0.65);
+}
+
+/* Print layout styling */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

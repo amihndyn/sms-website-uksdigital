@@ -1,0 +1,382 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Akun pengguna aplikasi UKS Digital SD Islam Al Ikhlas",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "petugas_uks", "guru", "kepala_sekolah", "orang_tua"] },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "nipOrId": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "assignedClasses": { "type": "array", "description": "Daftar ID kelas untuk wali kelas (maks 10)" },
+        "linkedStudentIds": { "type": "array", "description": "Daftar ID siswa untuk akun orang tua (maks 10)" },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Data kelas dan wali kelas",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "number" },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "homeroomTeacherName": { "type": "string", "maxLength": 120 },
+        "homeroomTeacherEmail": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["name", "grade", "academicYear", "homeroomTeacherName"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Data identitas umum siswa tanpa detail medis sensitif",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "birthPlace": { "type": "string", "maxLength": 80 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "homeroomTeacherName": { "type": "string", "maxLength": 120 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "parentPhone": { "type": "string", "maxLength": 40 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "emergencyContact": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["nis", "fullName", "gender", "classId", "className", "academicYear", "parentName", "parentPhone"]
+    },
+    "StudentHealthProfile": {
+      "title": "StudentHealthProfile",
+      "description": "Profil kesehatan dasar siswa yang dilindungi khusus",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "allergies": { "type": "string", "maxLength": 500 },
+        "knownConditions": { "type": "string", "maxLength": 500 },
+        "currentMedications": { "type": "string", "maxLength": 500 },
+        "emergencyNotes": { "type": "string", "maxLength": 500 },
+        "assistanceNeeds": { "type": "string", "maxLength": 500 },
+        "parentalConsentSigned": { "type": "boolean" },
+        "updatedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["studentId"]
+    },
+    "UksVisit": {
+      "title": "UksVisit",
+      "description": "Catatan kunjungan dan pelayanan siswa di UKS",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "nis": { "type": "string", "maxLength": 40 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 40 },
+        "homeroomTeacherName": { "type": "string", "maxLength": 120 },
+        "visitDate": { "type": "string", "maxLength": 20 },
+        "checkInTime": { "type": "string", "maxLength": 10 },
+        "checkOutTime": { "type": "string", "maxLength": 10 },
+        "escortingTeacher": { "type": "string", "maxLength": 120 },
+        "complaintCategory": { "type": "string", "maxLength": 100 },
+        "complaintDetail": { "type": "string", "maxLength": 1000 },
+        "complaintStartedAt": { "type": "string", "maxLength": 80 },
+        "additionalNotes": { "type": "string", "maxLength": 1000 },
+        "temperature": { "type": "string", "maxLength": 20 },
+        "pulseRate": { "type": "string", "maxLength": 20 },
+        "bloodPressure": { "type": "string", "maxLength": 20 },
+        "generalCondition": { "type": "string", "maxLength": 200 },
+        "consciousness": { "type": "string", "maxLength": 80 },
+        "observationNotes": { "type": "string", "maxLength": 1000 },
+        "actions": { "type": "array", "description": "Daftar tindakan pertolongan pertama (maks 10)" },
+        "actionNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Menunggu Penanganan", "Sedang Ditangani", "Dalam Pemantauan", "Menghubungi Orang Tua", "Dirujuk", "Selesai"] },
+        "isEmergency": { "type": "boolean" },
+        "isFinalized": { "type": "boolean" },
+        "staffUid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["studentId", "studentName", "className", "visitDate", "checkInTime", "complaintCategory", "status", "staffUid", "staffName"]
+    },
+    "TeacherReport": {
+      "title": "TeacherReport",
+      "description": "Laporan siswa membutuhkan bantuan UKS dari guru atau wali kelas",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "complaintSummary": { "type": "string", "maxLength": 300 },
+        "urgency": { "type": "string", "enum": ["Biasa", "Perlu Segera", "Darurat"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Menunggu Verifikasi", "Sedang Ditangani", "Selesai"] },
+        "followUpSummary": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["studentId", "studentName", "className", "teacherUid", "teacherName", "complaintSummary", "urgency", "status"]
+    },
+    "HealthMeasurement": {
+      "title": "HealthMeasurement",
+      "description": "Catatan pengukuran antropometri siswa",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "measuredDate": { "type": "string", "maxLength": 20 },
+        "ageMonths": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["studentId", "studentName", "className", "measuredDate", "weightKg", "heightCm", "examinerName", "createdByUid"]
+    },
+    "HealthScreening": {
+      "title": "HealthScreening",
+      "description": "Hasil pemeriksaan kesehatan berkala siswa",
+      "type": "object",
+      "properties": {
+        "activityName": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "screeningDate": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "observationResult": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "followUpRecommendation": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["activityName", "category", "screeningDate", "studentId", "studentName", "examinerName", "observationResult", "createdByUid"]
+    },
+    "FirstAidRecord": {
+      "title": "FirstAidRecord",
+      "description": "Dokumentasi tindakan pertolongan pertama dan kejadian darurat",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "incidentDate": { "type": "string", "maxLength": 20 },
+        "incidentTime": { "type": "string", "maxLength": 10 },
+        "incidentType": { "type": "string", "maxLength": 80 },
+        "isEmergency": { "type": "boolean" },
+        "conditionFound": { "type": "string", "maxLength": 600 },
+        "actionsTaken": { "type": "string", "maxLength": 800 },
+        "staffUid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "progressNotes": { "type": "string", "maxLength": 600 },
+        "outcome": { "type": "string", "maxLength": 200 },
+        "followUpNotes": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["studentId", "studentName", "incidentDate", "incidentTime", "incidentType", "conditionFound", "actionsTaken", "staffUid", "staffName"]
+    },
+    "MedicationInventory": {
+      "title": "MedicationInventory",
+      "description": "Data inventaris obat dan perlengkapan P3K UKS",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "itemType": { "type": "string", "enum": ["Obat", "Perlengkapan P3K"] },
+        "dosageForm": { "type": "string", "maxLength": 80 },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "receivedDate": { "type": "string", "maxLength": 20 },
+        "source": { "type": "string", "maxLength": 120 },
+        "storageLocation": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "archived": { "type": "boolean" }
+      },
+      "required": ["name", "category", "itemType", "stock", "minStock", "unit", "archived"]
+    },
+    "InventoryTransaction": {
+      "title": "InventoryTransaction",
+      "description": "Riwayat keluar masuk persediaan UKS",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 140 },
+        "type": { "type": "string", "enum": ["masuk", "keluar", "penyesuaian"] },
+        "quantity": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "performedByUid": { "type": "string", "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["itemId", "itemName", "type", "quantity", "previousStock", "newStock", "reason", "performedByUid", "performedByName"]
+    },
+    "MedicationAdministration": {
+      "title": "MedicationAdministration",
+      "description": "Catatan pemberian obat sesuai kebijakan sekolah dan persetujuan",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "maxLength": 140 },
+        "givenAt": { "type": "string", "maxLength": 40 },
+        "approvedRule": { "type": "string", "maxLength": 200 },
+        "basis": { "type": "string", "maxLength": 200 },
+        "staffUid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "parentConsentStatus": { "type": "string", "enum": ["Disetujui", "Tidak Diperlukan", "Menunggu"] },
+        "followUpNotes": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["studentId", "studentName", "itemId", "itemName", "givenAt", "approvedRule", "basis", "staffUid", "staffName", "parentConsentStatus"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Catatan rujukan siswa ke fasilitas kesehatan",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 40 },
+        "referralDate": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "observedCondition": { "type": "string", "maxLength": 500 },
+        "parentContactedName": { "type": "string", "maxLength": 120 },
+        "destinationFacility": { "type": "string", "maxLength": 160 },
+        "staffUid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Belum Dihubungi", "Orang Tua Dihubungi", "Menunggu Penjemputan", "Dirujuk", "Sudah Ditindaklanjuti", "Selesai"] },
+        "notes": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["studentId", "studentName", "referralDate", "reason", "observedCondition", "destinationFacility", "staffUid", "staffName", "status"]
+    },
+    "UksActivity": {
+      "title": "UksActivity",
+      "description": "Program dan agenda kegiatan UKS sekolah",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 100 },
+        "activityDate": { "type": "string", "maxLength": 20 },
+        "location": { "type": "string", "maxLength": 120 },
+        "personInCharge": { "type": "string", "maxLength": 120 },
+        "participantCount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "outcome": { "type": "string", "maxLength": 800 },
+        "evaluationNotes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Direncanakan", "Berlangsung", "Selesai"] }
+      },
+      "required": ["title", "category", "activityDate", "location", "personInCharge", "status"]
+    },
+    "ParentalConsent": {
+      "title": "ParentalConsent",
+      "description": "Persetujuan layanan dan pembaruan kontak darurat orang tua",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "consentType": { "type": "string", "maxLength": 120 },
+        "approved": { "type": "boolean" },
+        "emergencyContact": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["studentId", "studentName", "parentUid", "consentType", "approved"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notifikasi singkat kunjungan dan tindak lanjut UKS",
+      "type": "object",
+      "properties": {
+        "recipientRole": { "type": "string", "enum": ["all_staff", "orang_tua", "guru", "kepala_sekolah", "admin"] },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["kunjungan", "pemantauan", "penjemputan", "rujukan", "stok", "darurat", "info"] },
+        "read": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["recipientRole", "title", "message", "type", "read", "createdByUid"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan audit aktivitas penting sistem",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "action", "entityType", "summary"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Konfigurasi identitas sekolah, jam layanan, kontak darurat, dan kategori",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "uksCoordinatorName": { "type": "string", "maxLength": 120 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "operatingHours": { "type": "string", "maxLength": 120 },
+        "defaultMinStock": { "type": "number" }
+      },
+      "required": ["schoolName", "academicYear", "operatingHours"]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Pra-pendaftaran email akun untuk penetapan peran otomatis saat login",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "petugas_uks", "guru", "kepala_sekolah", "orang_tua"] },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "notes": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["email", "displayName", "role", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Akun pengguna dan peran" },
+    "/role_invites/{inviteId}": { "schema": "RoleInvite", "description": "Pra-pendaftaran email per role" },
+    "/classes/{classId}": { "schema": "SchoolClass", "description": "Daftar kelas" },
+    "/students/{studentId}": { "schema": "Student", "description": "Data induk siswa" },
+    "/student_health_profiles/{studentId}": { "schema": "StudentHealthProfile", "description": "Profil kesehatan dasar siswa (terisolasi)" },
+    "/uks_visits/{visitId}": { "schema": "UksVisit", "description": "Rekam kunjungan UKS" },
+    "/teacher_reports/{reportId}": { "schema": "TeacherReport", "description": "Laporan siswa dari guru" },
+    "/health_measurements/{measurementId}": { "schema": "HealthMeasurement", "description": "Pengukuran antropometri" },
+    "/health_screenings/{screeningId}": { "schema": "HealthScreening", "description": "Pemeriksaan kesehatan berkala" },
+    "/first_aid_records/{recordId}": { "schema": "FirstAidRecord", "description": "Catatan pertolongan pertama" },
+    "/medication_inventory/{itemId}": { "schema": "MedicationInventory", "description": "Inventaris obat dan P3K" },
+    "/inventory_transactions/{txId}": { "schema": "InventoryTransaction", "description": "Riwayat mutasi stok" },
+    "/medication_administrations/{adminId}": { "schema": "MedicationAdministration", "description": "Catatan pemberian obat" },
+    "/referrals/{referralId}": { "schema": "Referral", "description": "Catatan rujukan dan tindak lanjut" },
+    "/uks_activities/{activityId}": { "schema": "UksActivity", "description": "Agenda dan program UKS" },
+    "/parental_consents/{consentId}": { "schema": "ParentalConsent", "description": "Persetujuan orang tua/wali" },
+    "/notifications/{notifId}": { "schema": "Notification", "description": "Notifikasi layanan UKS" },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Log audit aktivitas" },
+    "/system_settings/{settingId}": { "schema": "SystemSetting", "description": "Pengaturan sistem sekolah" }
+  }
+}

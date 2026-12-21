@@ -1,0 +1,6 @@
+{
+  "name": "UKS Digital — SD Islam Al Ikhlas",
+  "description": "Sistem Informasi Unit Kesehatan Sekolah terintegrasi untuk administrasi pelayanan kesehatan siswa, pemantauan pertumbuhan, inventaris P3K & obat, rujukan, program UKS, dan pelaporan di SD Islam Al Ikhlas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
